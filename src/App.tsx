@@ -235,6 +235,7 @@ export default function App() {
               )
             })}
           </div>
+          <p className="quotes-footnote">{market.data.source}</p>
         </section>
 
         <section className="section chart-section full-span">

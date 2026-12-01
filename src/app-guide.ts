@@ -5,7 +5,7 @@ export const APP_GUIDE_SECTIONS = [
   },
   {
     title: 'Skąd są dane?',
-    body: 'Aplikacja pobiera z Yahoo Finance skorygowane ceny zamknięcia z giełdy w Londynie. Sygnał wykorzystuje wyłącznie ostatni zakończony miesiąc i ten sam okres dla wszystkich ETF-ów.',
+    body: 'Aplikacja pobiera skorygowane ceny zamknięcia z giełdy w Londynie. Podstawowym źródłem jest Yahoo Finance, a po skonfigurowaniu klucza źródłem zapasowym jest Twelve Data. Sygnał wykorzystuje wyłącznie ostatni zakończony miesiąc i ten sam okres dla wszystkich ETF-ów.',
   },
   {
     title: 'Jak powstaje sygnał?',

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -66,7 +66,12 @@ function yahooPayloadForDates(dates: string[]) {
   }
 }
 
+beforeEach(() => {
+  vi.stubEnv('TWELVE_DATA_API_KEY', '')
+})
+
 afterEach(() => {
+  vi.unstubAllEnvs()
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.resetModules()
@@ -138,9 +143,12 @@ describe('getMarketData', () => {
     expect(result.signalDate).toBe('2024-02-29')
   })
 
-  it('keeps the sequential Yahoo fallback within the Vercel function limit', async () => {
+  it('keeps both upstream attempts within the configured Vercel function limit', async () => {
     const { YAHOO_MAX_UPSTREAM_WAIT_MS } = await import('./market')
-    expect(YAHOO_MAX_UPSTREAM_WAIT_MS).toBeLessThan(20_000)
+    const { default: config } = await import('../vercel.json')
+    const { TWELVE_DATA_TIMEOUT_MS } = await import('./twelve-data')
+    expect(YAHOO_MAX_UPSTREAM_WAIT_MS + TWELVE_DATA_TIMEOUT_MS)
+      .toBeLessThan(config.functions['api/market.ts'].maxDuration * 1000)
   })
 
   it('rejects unexpected exchange metadata instead of fabricating LSE data', async () => {
@@ -180,5 +188,72 @@ describe('getMarketData', () => {
     const { getMarketData } = await import('./market')
     await expect(getMarketData()).rejects.toMatchObject({ code: 'UNVERIFIED_CALENDAR' })
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+function decemberFallback(fetchBackup: () => Response) {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-12-01T10:00:00Z'))
+  vi.stubEnv('TWELVE_DATA_API_KEY', 'unit-test-key')
+  const fetchMock = vi.fn(async (input: string | URL | Request) => {
+    const url = new URL(String(input))
+    if (url.hostname === 'api.twelvedata.com') return fetchBackup()
+    const payload = yahooPayloadForDates(['2025-11-28', '2026-11-27', '2026-11-30', '2026-12-01'])
+    if (url.pathname.endsWith('/EIMI.L')) {
+      const closes: Array<number | null> = payload.chart.result[0].indicators.adjclose[0].adjclose
+      closes[2] = null
+    }
+    return Response.json(payload)
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+const backupData = {
+  status: 'ok',
+  meta: { symbol: 'EIMI', interval: '1day', mic_code: 'XLON', currency: 'USD' },
+  values: [
+    { datetime: '2025-11-28', close: '40' },
+    { datetime: '2026-11-27', close: '47.54' },
+    { datetime: '2026-11-30', close: '48.89' },
+  ],
+}
+
+describe('Twelve Data fallback for the December signal', () => {
+  it('uses a single adjusted series for the ETF with a missing Yahoo close', async () => {
+    const fetchMock = decemberFallback(() => Response.json(backupData))
+    const { getMarketData } = await import('./market')
+    const result = await getMarketData()
+    expect(result.assets[0]).toMatchObject({ ticker: 'EIMI.L', signalPrice: 48.89, signalStartPrice: 40 })
+    expect(result.assets[0].return12m).toBeCloseTo(22.225)
+    expect(result.assets[1].signalPrice).toBe(120)
+    expect(result.source).toContain('Twelve Data')
+    expect(result.source).toContain('EIMI.L')
+    expect(result.signalMonth).toBe('2026-12')
+    const calls = fetchMock.mock.calls.map(([url]) => new URL(String(url)))
+    const backupCalls = calls.filter((url) => url.hostname === 'api.twelvedata.com')
+    expect(backupCalls).toHaveLength(1)
+    expect(Object.fromEntries(backupCalls[0].searchParams)).toMatchObject({
+      symbol: 'EIMI', mic_code: 'XLON', interval: '1day', adjust: 'all', start_date: '2025-11-28',
+    })
+    expect(backupCalls[0].searchParams.has('apikey')).toBe(false)
+    await getMarketData()
+    expect(fetchMock).toHaveBeenCalledTimes(6)
+  })
+
+  it.each([
+    { meta: { ...backupData.meta, mic_code: 'XAMS' } },
+    { meta: { ...backupData.meta, currency: 'GBP' } },
+    { meta: { ...backupData.meta, symbol: 'IWDA' } },
+    { meta: { ...backupData.meta, interval: '1week' } },
+    { values: [backupData.values[0], backupData.values[0], backupData.values[2]] },
+    { values: [...backupData.values.slice(0, 2), { datetime: '2026-11-30', close: null }] },
+    { values: backupData.values.slice(0, 2) },
+    { values: backupData.values.slice(1) },
+    { status: 'error', code: 429 },
+  ])('blocks publication when backup data cannot verify the ETF', async (change) => {
+    decemberFallback(() => Response.json({ ...backupData, ...change }))
+    const { getMarketData } = await import('./market')
+    await expect(getMarketData()).rejects.toThrow()
   })
 })
