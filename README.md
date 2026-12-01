@@ -23,7 +23,7 @@ Jeżeli w aplikacji ustawiono obecną pozycję, zmiana następuje dopiero wtedy,
 
 Sygnał jest wyliczany wyłącznie dla dokładnie oczekiwanej ostatniej sesji LSE zakończonego miesiąca oraz analogicznej sesji rok wcześniej. Wszystkie aktywa muszą mieć notowania z obu tych dat, w USD i na LSE. Brak lub niespójność choćby jednego notowania zatrzymuje publikację sygnału zamiast przesuwać cały okres wstecz. Rok bez zweryfikowanego kalendarza LSE również nie generuje aktywnej decyzji.
 
-Serwer najpierw pobiera historię każdego ETF-u z Yahoo Finance. Gdy odczyt zawiedzie lub zabraknie wymaganego zamknięcia, skonfigurowany fallback pobiera dla tego ETF-u cały okres z Twelve Data (`/time_series`, dzienne dane XLON w USD, `adjust=all`). Serwer sprawdza ticker, rynek, walutę, interwał i obie daty. Odpowiedź `/api/market` wskazuje w polu `source` tickery pobrane z Twelve Data. Kompletny sygnał jest buforowany przez 15 minut. Przed transakcją należy potwierdzić dane oraz ticker u brokera.
+Notowania pobierane są serwerowo z publicznego endpointu Yahoo Finance i buforowane przez 15 minut dopiero po przejściu kompletnej walidacji. Przed transakcją należy potwierdzić dane oraz ticker u brokera.
 
 ## Bieżące ceny ETF-ów
 
@@ -47,7 +47,7 @@ Projekt zawiera gotową konfigurację Vercela: frontend jest budowany przez Vite
 
 1. Umieść projekt w repozytorium GitHub, GitLab albo Bitbucket.
 2. W Vercelu wybierz **Add New → Project** i zaimportuj repozytorium.
-3. Pozostaw wykryty preset **Vite** i kliknij **Deploy**. Aby włączyć źródło zapasowe, ustaw w Vercelu serwerową zmienną `TWELVE_DATA_API_KEY` na klucz Twelve Data z dostępem do historii ETF-ów na LSE i wdróż aplikację z tą konfiguracją. Lokalnie ustaw tę samą zmienną w środowisku procesu serwera. Bez klucza aplikacja korzysta z Yahoo Finance.
+3. Pozostaw wykryty preset **Vite** i kliknij **Deploy**. Projekt nie wymaga zmiennych środowiskowych.
 
 Przed wysłaniem zmian możesz sprawdzić projekt lokalnie:
 

@@ -8,7 +8,7 @@
       "maxDuration": 20
     },
     "api/market.ts": {
-      "maxDuration": 30
+      "maxDuration": 20
     }
   },
   "rewrites": [

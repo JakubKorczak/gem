@@ -2,7 +2,6 @@ import { ASSETS } from '../src/shared/assets.js'
 import { LSE_CALENDAR_VERIFIED_THROUGH_YEAR, signalPeriod } from '../src/calendar.js'
 import type { MarketResponse, PricePoint } from '../src/types.js'
 
-import { fetchTwelveDataHistory } from './twelve-data.js'
 import { fetchYahooChart } from './yahoo.js'
 import { MarketDataError } from './market-error.js'
 export { MarketDataError } from './market-error.js'
@@ -111,20 +110,6 @@ function buildAsset(history: AssetHistory, signalStartDate: string, signalDate: 
   }
 }
 
-async function loadAsset(asset: (typeof ASSETS)[number], period: ReturnType<typeof signalPeriod>) {
-  const { signalStartDate, signalDate } = period
-  try {
-    const history = await fetchAssetHistory(asset.ticker)
-    return { data: buildAsset(history, signalStartDate, signalDate), source: 'Yahoo Finance' }
-  } catch (error) {
-    const apiKey = process.env.TWELVE_DATA_API_KEY?.trim()
-    if (!apiKey) throw error
-    const points = await fetchTwelveDataHistory(asset.shortTicker, signalStartDate, signalDate, apiKey)
-    const history = { ticker: asset.ticker, currency: 'USD', exchange: 'LSE', longName: asset.fullName, points }
-    return { data: buildAsset(history, signalStartDate, signalDate), source: 'Twelve Data' }
-  }
-}
-
 export async function getMarketData(): Promise<MarketResponse> {
   const period = signalPeriod()
   if (!period.calendarVerified) {
@@ -137,14 +122,11 @@ export async function getMarketData(): Promise<MarketResponse> {
   const cached = cache.get(period.signalMonth)
   if (cached && cached.expires > Date.now()) return cached.data
 
-  const results = await Promise.all(ASSETS.map((asset) => loadAsset(asset, period)))
-  const backupTickers = results.filter((result) => result.source === 'Twelve Data').map((result) => result.data.ticker)
-  const sources = []
-  if (backupTickers.length < results.length) sources.push('Yahoo Finance')
-  if (backupTickers.length) sources.push(`Twelve Data (${backupTickers.join(', ')})`)
+  const histories = await Promise.all(ASSETS.map((asset) => fetchAssetHistory(asset.ticker)))
+  const assets = histories.map((history) => buildAsset(history, period.signalStartDate, period.signalDate))
   const data: MarketResponse = {
     generatedAt: new Date().toISOString(),
-    source: `${sources.join(' + ')} — notowania LSE, ceny skorygowane`,
+    source: 'Yahoo Finance — notowania LSE, ceny skorygowane',
     signalMonth: period.signalMonth,
     signalDate: period.signalDate,
     signalStartDate: period.signalStartDate,
@@ -154,7 +136,7 @@ export async function getMarketData(): Promise<MarketResponse> {
       expectedSignalStartDate: period.signalStartDate,
       calendarVerifiedThroughYear: LSE_CALENDAR_VERIFIED_THROUGH_YEAR,
     },
-    assets: results.map((result) => result.data),
+    assets,
   }
 
   cache.set(period.signalMonth, { expires: Date.now() + 15 * 60 * 1000, data })
