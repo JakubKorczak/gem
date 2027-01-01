@@ -1,6 +1,6 @@
 # GEM Kompas
 
-Responsywna aplikacja do comiesięcznego sprawdzania adaptowanego sygnału Global Equity Momentum dla ETF-ów EIMI, IWDA, CNDX, CBU0 i IB01 notowanych na LSE w USD.
+Mobilny widok notowań i wykresów porównawczych. Pasek **Decyzja GEM** nad wykresem pokazuje miesięczną decyzję strategii Global Equity Momentum. Po dotknięciu otwiera ustawienie pozycji, wyniki i przewodnik.
 
 ## Uruchomienie
 
@@ -25,15 +25,15 @@ Sygnał jest wyliczany wyłącznie dla dokładnie oczekiwanej ostatniej sesji LS
 
 Notowania pobierane są serwerowo z publicznego endpointu Yahoo Finance i buforowane przez 15 minut dopiero po przejściu kompletnej walidacji. Przed transakcją należy potwierdzić dane oraz ticker u brokera.
 
-## Bieżące ceny ETF-ów
+## Wykresy i notowania
 
-Pod głównym sygnałem sekcja **Co słychać na rynkach?** pokazuje pięć małych kart: cenę ETF-u w USD, zmianę kwotową i procentową względem poprzedniego zamknięcia oraz czas notowania w strefie Europe/Warsaw. Dane nie zmieniają miesięcznego sygnału strategii.
+Domyślnie strona pokazuje EIMI, IWDA, CNDX, CBU0 i IB01. Przycisk **Instrumenty** pozwala zmienić listę, dodać WIG, WIG20, mWIG40, sWIG80, S&P 500, Nasdaq 100 lub DAX i przywrócić domyślny zestaw. Wybór oraz motyw (domyślnie ciemny) zapisują się w przeglądarce. Nie zmieniają pozycji w portfelu ani reguł sygnału.
 
-Endpoint `/api/quotes` korzysta z publicznego API Yahoo Finance (`/v8/finance/chart`, `range=1d`, `interval=5m`), bez klucza API. Weryfikuje ticker, LSE, USD, dodatnie ceny i czas notowania. Ceną jest `regularMarketPrice`, a bazą zmiany `previousClose`, nie skorygowana cena historyczna ani początek zakresu wykresu. Udane odpowiedzi dla każdego instrumentu są buforowane na serwerze przez minutę; błąd jednego ETF-u nie blokuje pozostałych ani miesięcznego sygnału. Publiczne źródło może ograniczać zapytania lub być niedostępne.
+Wykres porównuje procentową zmianę cen od pierwszej wspólnej sesji w zakresie. Pokazuje wyniki w walutach lokalnych, bez przeliczenia kursów. Każda linia kończy się na ostatnim dostępnym notowaniu danego instrumentu. Dotknięcie etykiety ukrywa lub przywraca linię. Miniwykresy w notowaniach pokazują ostatnią sesję. Dotknięcie notowania otwiera szczegóły zmiany względem poprzedniego zamknięcia oraz czas polski. Ceny mogą być opóźnione.
 
-Karty odświeżają się co minutę i po powrocie do okna. Sesja jest rozpoznawana na podstawie godzin zwróconych przez dostawcę. Poza sesją karty mają przygaszone tło i opis „ostatnia cena”; starsze dane i tryb offline mają bursztynowe tło oraz jawny status. Notowanie starsze niż 30 minut podczas sesji, brak ostatniej oczekiwanej sesji, błąd odświeżenia lub odpowiedź sprzed ponad 5 minut nie są oznaczane jako bieżące. Zawsze widoczna jest faktyczna data ceny; ceny mogą być opóźnione. Bieżące notowania nie są zapisywane przez service workera i nie korzystają ze snapshotu miesięcznego sygnału.
-
-W aplikacji znajduje się domyślnie zamknięta sekcja **Jak działa GEM Kompas?**. W dziewięciu krótkich częściach wyjaśnia cały przepływ: dane, sposób wyboru aktywa, bufor, obecną pozycję, termin decyzji, statusy danych, tryb offline i ograniczenia strategii.
+- `/api/quotes` pobiera z Yahoo Finance dane sesji co minutę (interwał 5 minut). Sprawdza symbol, rynek, walutę, cenę i czas. Zmiana odnosi się do `previousClose`.
+- `/api/quotes?history=1` pobiera roczną serię dzienną z GPW Benchmark dla polskich indeksów i z Yahoo Finance dla pozostałych instrumentów. Cache serwera trwa 15 minut. Wykres może uwzględnić nowsze notowanie z kolejnej sesji. Historia porównawcza nie jest podstawą obliczania sygnału GEM.
+- Oba warianty przyjmują parametr `symbols` z listą symboli oddzielonych przecinkiem, np. `WIG.WA,IWDA.L`. Bez niego zwracają pięć ETF-ów. Błąd pojedynczego instrumentu nie blokuje pozostałych. Service worker nie zapisuje tych odpowiedzi.
 
 ## Przypomnienie i instalacja na telefonie
 

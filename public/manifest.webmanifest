@@ -1,14 +1,14 @@
 {
   "name": "GEM Kompas",
   "short_name": "GEM Kompas",
-  "description": "Miesięczny kompas strategii Global Equity Momentum.",
+  "description": "Notowania, wykresy porównawcze i miesięczny sygnał GEM.",
   "lang": "pl",
   "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#f4f3ee",
-  "theme_color": "#14272e",
+  "background_color": "#0e1014",
+  "theme_color": "#0e1014",
   "icons": [
     {
       "src": "/icons/icon-192.png",

@@ -1,10 +1,16 @@
-import { useEffect, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { ArrowDownRight, ArrowUpRight, Clock3, Minus, RefreshCw } from 'lucide-react'
-import { ASSETS } from './shared/assets'
-import { formatDate, formatPercent } from './format'
-import { getQuotes, quoteStatus } from './quotes-client'
-import type { QuoteStatus } from './quotes-client'
+import { useId, useState } from 'react'
+import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react'
+import { formatPercent } from './format'
+import { quoteStatus, type QuoteStatus } from './quotes-client'
+import { instrument, type Ticker } from './shared/instruments'
+import type { QuotesResponse } from './shared/quotes'
+import { Modal } from './Modal'
+import { seriesColor } from './comparison'
+
+const shortNames: Partial<Record<Ticker, string>> = {
+  'IB01.L': 'Obligacje USA 0–1',
+  'CBU0.L': 'Obligacje USA 7–10',
+}
 
 const STATUS_LABELS: Record<QuoteStatus, string> = {
   trading: 'Sesja trwa · dane opóźnione',
@@ -14,65 +20,78 @@ const STATUS_LABELS: Record<QuoteStatus, string> = {
   unknown: 'Status sesji niedostępny',
 }
 
-const quoteTime = (value: string) => new Intl.DateTimeFormat('pl-PL', {
-  timeZone: 'Europe/Warsaw', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
-}).format(new Date(value))
+const price = new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const quoteTime = new Intl.DateTimeFormat('pl-PL', {
+  timeZone: 'Europe/Warsaw', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+})
 
-export function MarketQuotes() {
-  const [now, setNow] = useState(() => new Date())
-  const [online, setOnline] = useState(navigator.onLine)
-  const quotes = useQuery({
-    queryKey: ['quotes'], queryFn: getQuotes, staleTime: 60_000, refetchInterval: 60_000,
-    refetchOnWindowFocus: 'always', refetchOnReconnect: 'always', retry: 1,
-  })
-
-  useEffect(() => {
-    const update = () => { setNow(new Date()); setOnline(navigator.onLine) }
-    const timer = window.setInterval(update, 20_000)
-    window.addEventListener('online', update)
-    window.addEventListener('offline', update)
-    window.addEventListener('focus', update)
-    return () => {
-      window.clearInterval(timer)
-      window.removeEventListener('online', update)
-      window.removeEventListener('offline', update)
-      window.removeEventListener('focus', update)
-    }
-  }, [])
-
+function Sparkline({ values }: { values: number[] }) {
+  const id = useId()
+  const low = Math.min(...values)
+  const range = Math.max(...values) - low
+  const line = values.map((value, i) => {
+    const x = i / (values.length - 1) * 200
+    const y = range ? 51 - (value - low) / range * 46 : 27
+    return x.toFixed(1) + ',' + y.toFixed(1)
+  }).join(' ')
   return (
-    <section className="market-quotes full-span" aria-labelledby="quotes-heading">
-      <div className="quotes-heading">
-        <div><span className="quotes-eyebrow">Puls portfela</span><h2 id="quotes-heading">Co słychać na rynkach?</h2></div>
-        <button onClick={() => quotes.refetch()} disabled={quotes.isFetching || !online} aria-label="Odśwież bieżące ceny">
-          <RefreshCw size={14} className={quotes.isFetching ? 'spin' : ''} />
-          <span>{formatDate(now)}</span>
-        </button>
-      </div>
-      <div className="quotes-grid" aria-busy={quotes.isFetching}>
-        {ASSETS.map((asset) => {
-          const quote = quotes.data?.quotes.find((entry) => entry.ticker === asset.ticker)?.quote
-          const status = quote && quotes.data ? quoteStatus(quote, quotes.data.generatedAt, now, online, quotes.isError) : null
-          const change = quote ? quote.price - quote.previousClose : null
-          const direction = change === null || change === 0 ? 'flat' : change > 0 ? 'up' : 'down'
-          const Icon = direction === 'up' ? ArrowUpRight : direction === 'down' ? ArrowDownRight : Minus
-          return (
-            <article key={asset.ticker} className={`quote-card quote-card--${status ?? 'unavailable'}`}>
-              <div className="quote-card-top"><span className="quote-ticker" style={{ color: asset.color, background: asset.pale }}>{asset.shortTicker}</span><span className="quote-exchange">LSE · USD</span></div>
-              <h3>{asset.name}</h3>
-              <strong className="quote-price">{quote ? quote.price.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'} <small>USD</small></strong>
-              <div className={`quote-change quote-change--${direction}`}>
-                <Icon size={17} aria-hidden="true" />
-                <strong>{quote && change !== null ? formatPercent(change / quote.previousClose * 100) : '—'}</strong>
-                {change !== null && <span>{change >= 0 ? '+' : ''}{change.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD</span>}
+    <svg className="spark" viewBox="0 0 200 60" preserveAspectRatio="none" aria-hidden="true">
+      <defs><linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
+        <stop stopColor="currentColor" stopOpacity=".22" /><stop offset="1" stopColor="currentColor" stopOpacity="0" />
+      </linearGradient></defs>
+      <polygon points={'0,60 ' + line + ' 200,60'} fill={'url(#' + id + ')'} />
+      <polyline points={line} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+    </svg>
+  )
+}
+
+type Props = {
+  tickers: Ticker[]; data?: QuotesResponse; now: Date; online: boolean; failed: boolean; pending: boolean; dark: boolean
+}
+
+export function MarketQuotes({ tickers, data, now, online, failed, pending, dark }: Props) {
+  const [detail, setDetail] = useState<Ticker | null>(null)
+  return (
+    <div className="quotes-grid">
+      {tickers.map(ticker => {
+        const item = instrument(ticker)
+        const quote = data?.quotes.find(entry => entry.ticker === ticker)?.quote
+        const status = quote && data ? quoteStatus(quote, data.generatedAt, now, online, failed, ticker) : null
+        const warning = status === 'stale' || status === 'offline' || status === 'unknown'
+        const change = quote ? quote.price - quote.previousClose : 0
+        const direction = change > 0 ? 'up' : change < 0 ? 'down' : 'flat'
+        const Icon = change > 0 ? ArrowUpRight : change < 0 ? ArrowDownRight : Minus
+        const trend = quote?.trend && quote.trend.length > 1 && <Sparkline values={quote.trend} />
+        const time = quote && <time dateTime={quote.quotedAt}>{quoteTime.format(new Date(quote.quotedAt))}</time>
+        const value = quote && <strong className="price">{price.format(quote.price)} <small>{item.unit}</small></strong>
+        const percent = quote && <span className="change"><Icon size={15} />{formatPercent(change / quote.previousClose * 100)}</span>
+        return (
+          <article key={ticker} className={direction}>
+            <button className="quote panel" onClick={() => setDetail(ticker)} disabled={!quote}>
+              <span className="symbol"><i style={{ background: seriesColor(ticker, dark) }} />{item.shortTicker}</span>
+              <span className="name">{shortNames[ticker] ?? item.name}</span>
+              {value}{percent}{trend}
+              <span className={'time' + (warning ? ' warning' : '')}>
+                {status ? <>{warning && STATUS_LABELS[status] + ' · '}{time}</>
+                  : !online ? 'Offline' : pending ? 'Pobieranie…' : 'Brak notowania'}
+              </span>
+            </button>
+            {detail === ticker && quote && status && <Modal title={item.shortTicker} close={() => setDetail(null)}>
+              <div className="detail">
+                <p>{item.name} · {item.exchange === 'WSE' ? 'GPW' : item.exchange} · {item.currency}</p>
+                <div>{value} {percent}</div>
+                {trend}
+                <p>{STATUS_LABELS[status]}</p>
+                <p>{time} · {new Date(quote.quotedAt).getUTCFullYear()} · czas polski</p>
+                <dl>
+                  <dt>Poprzednie zamknięcie</dt><dd>{price.format(quote.previousClose)} {item.unit}</dd>
+                  <dt>Zmiana dzienna</dt><dd>{change > 0 ? '+' : ''}{price.format(change)} {item.unit}</dd>
+                </dl>
               </div>
-              <div className="quote-status"><Clock3 size={11} aria-hidden="true" /><span>{status ? STATUS_LABELS[status] : !online ? 'Offline · brak notowania' : quotes.isPending ? 'Pobieranie ceny…' : 'Cena chwilowo niedostępna'}</span></div>
-              <time className="quote-time" dateTime={quote?.quotedAt}>{quote ? `${quoteTime(quote.quotedAt)} · czas PL` : 'Spróbuj odświeżyć za chwilę'}</time>
-            </article>
-          )
-        })}
-      </div>
-      <p className="quotes-footnote">Zmiana względem poprzedniego zamknięcia. Poza sesją pokazujemy ostatnie dostępne notowanie. Źródło: <a href="https://finance.yahoo.com/" target="_blank" rel="noreferrer">Yahoo Finance</a> · ceny mogą być opóźnione · odświeżanie co minutę.</p>
-    </section>
+            </Modal>}
+          </article>
+        )
+      })}
+    </div>
   )
 }

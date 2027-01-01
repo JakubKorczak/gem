@@ -1,80 +1,75 @@
-import {
-  Chart as ChartJS,
-  CategoryScale,
-  LinearScale,
-  PointElement,
-  LineElement,
-  Tooltip,
-  Filler,
-} from 'chart.js'
+import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, Tooltip } from 'chart.js'
 import { Line } from 'react-chartjs-2'
-import { ASSETS } from './shared/assets'
-import type { AssetMarketData } from './types'
+import { instrument } from './shared/instruments'
+import { seriesColor, type Period, type Series } from './comparison'
+import { formatDate, formatPercent } from './format'
 
-ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Filler)
+ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip)
 
 type Props = {
-  assets: AssetMarketData[]
-  visible: string[]
+  labels: string[]
+  series: Series[]
+  dark: boolean
+  period?: Period
 }
 
-export function PerformanceChart({ assets, visible }: Props) {
-  const labels = assets[0]?.points.map((point) => point.date) ?? []
-  const datasets = assets
-    .filter((asset) => visible.includes(asset.ticker))
-    .map((asset) => {
-      const meta = ASSETS.find((candidate) => candidate.ticker === asset.ticker)!
-      const values = new Map(asset.points.map((point) => [point.date, point.normalized]))
-      return {
-        label: meta.shortTicker,
-        data: labels.map((label) => values.get(label) ?? null),
-        borderColor: meta.color,
-        backgroundColor: 'transparent',
-        borderWidth: 2.25,
-        pointRadius: 0,
-        pointHoverRadius: 4,
-        tension: 0.22,
-        spanGaps: true,
-      }
-    })
-
+const font = { family: 'DM Sans Variable, sans-serif', size: 12 }
+export function PerformanceChart({ labels, series, dark, period = '1R' }: Props) {
+  const tickColor = dark ? '#9a9fa9' : '#606979'
+  const short = period === '1T' || period === '1M' || period === '3M'
+  const date = new Intl.DateTimeFormat('pl-PL', short ? { day: 'numeric', month: 'short' } : { month: 'short' })
+  const datasets = series.map(({ ticker, values }) => {
+    const color = seriesColor(ticker, dark)
+    const last = [...values.keys()].at(-1)
+    return {
+      label: instrument(ticker).shortTicker,
+      data: labels.map(label => values.get(label) ?? null),
+      borderColor: color,
+      backgroundColor: color,
+      borderWidth: 2,
+      pointRadius: labels.map(label => label === last ? 3 : 0),
+      pointHoverRadius: 4,
+      pointBorderWidth: 0,
+      tension: .12,
+      spanGaps: true,
+    }
+  })
   return (
     <Line
+      aria-label="Zmiana procentowa od początku okresu"
       data={{ labels, datasets }}
       options={{
-        responsive: true,
-        maintainAspectRatio: false,
+        responsive: true, maintainAspectRatio: false, animation: false,
+        layout: { padding: { right: 6, top: 4 } },
         interaction: { intersect: false, mode: 'index' },
         plugins: {
-          legend: { display: false },
           tooltip: {
-            backgroundColor: '#12242b',
-            titleColor: '#ffffff',
-            bodyColor: '#dbe6e8',
-            padding: 12,
-            displayColors: true,
+            backgroundColor: '#222732', titleColor: '#fff', bodyColor: '#fff',
+            padding: 12, usePointStyle: true, boxHeight: 8, boxWidth: 8, bodySpacing: 6,
+            itemSort: (a, b) => (b.parsed.y ?? 0) - (a.parsed.y ?? 0),
             callbacks: {
-              title: (items) => new Intl.DateTimeFormat('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${items[0].label}T12:00:00`)),
-              label: (item) => ` ${item.dataset.label}: ${(item.parsed.y ?? 0).toFixed(2)}%`,
+              title: items => formatDate(items[0].label),
+              label: item => ' ' + item.dataset.label + '  ' + formatPercent(item.parsed.y ?? 0),
             },
           },
         },
         scales: {
           x: {
-            grid: { display: false },
-            border: { display: false },
+            grid: { display: false }, border: { display: false },
             ticks: {
-              color: '#788287',
-              maxTicksLimit: 7,
-              maxRotation: 0,
-              callback: (_value, index) => new Intl.DateTimeFormat('pl-PL', { month: 'short' }).format(new Date(`${labels[index]}T12:00:00`)),
+              color: tickColor, font, maxTicksLimit: short ? 6 : period === '1R' ? 12 : 6,
+              maxRotation: 0, padding: 8, autoSkipPadding: 18,
+              callback: value => date.format(new Date(labels[Number(value)] + 'T12:00:00')),
             },
           },
           y: {
-            position: 'right',
-            border: { display: false },
-            grid: { color: 'rgba(18, 36, 43, .08)' },
-            ticks: { color: '#788287', callback: (value) => `${value}%` },
+            position: 'right', border: { display: false, dash: [4, 5] },
+            grid: { color: context => context.tick.value === 0
+              ? dark ? '#49505a' : '#c3cad4' : dark ? '#30353e' : '#e1e4eb', drawTicks: false },
+            ticks: {
+              font, color: tickColor, maxTicksLimit: 7, padding: 8,
+              callback: value => Number(value).toLocaleString('pl-PL', { maximumFractionDigits: 4 }) + '%',
+            },
           },
         },
       }}

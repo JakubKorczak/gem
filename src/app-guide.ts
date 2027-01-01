@@ -1,10 +1,10 @@
 export const APP_GUIDE_SECTIONS = [
   {
     title: 'Co robi aplikacja?',
-    body: 'Raz w miesiącu porównuje pięć ETF-ów i wskazuje jedno aktywo. Nie śledzi rynku w ciągu dnia i nie próbuje przewidywać jutrzejszych cen.',
+    body: 'Sygnał GEM porównuje pięć ETF-ów raz w miesiącu. Wybór instrumentów na ekranie głównym zmienia tylko wykres i notowania.',
   },
   {
-    title: 'Skąd są dane?',
+    title: 'Skąd są dane do sygnału?',
     body: 'Aplikacja pobiera z Yahoo Finance skorygowane ceny zamknięcia z giełdy w Londynie. Sygnał wykorzystuje wyłącznie ostatni zakończony miesiąc i ten sam okres dla wszystkich ETF-ów.',
   },
   {

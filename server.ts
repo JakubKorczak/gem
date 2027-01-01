@@ -3,15 +3,16 @@ import { createServer as createViteServer } from 'vite'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { getMarketData, MarketDataError } from './server/market.js'
-import { getQuotes } from './server/quotes.js'
+import { dashboardData } from './server/dashboard.js'
 
 const app = express()
 app.disable('x-powered-by')
 const port = Number(process.env.PORT ?? 5173)
 const root = path.dirname(fileURLToPath(import.meta.url))
-app.get('/api/quotes', async (_request, response) => {
+app.get('/api/quotes', async (request, response) => {
   response.setHeader('Cache-Control', 'no-store')
-  return response.json(await getQuotes())
+  const { status, body } = await dashboardData(new URL(request.originalUrl, 'http://localhost'))
+  return response.status(status).json(body)
 })
 app.all('/api/quotes', (_request, response) => {
   response.setHeader('Allow', 'GET')
