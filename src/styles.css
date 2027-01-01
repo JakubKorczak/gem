@@ -200,8 +200,8 @@ details { min-width: 0; border-top: 1px solid var(--border) }
   .price { font-size: 22px }
 }
 @media (max-width: 960px) {
-  .decision { margin: 14px 0 12px; padding: 12px 15px; gap: 11px }
-  .decision > span { display: grid; gap: 2px }
+  .decision { margin: 14px 0 12px; padding: 8px 15px; gap: 11px; line-height: 1.2 }
+  .decision > span { flex: 1 1 0; min-width: 0; flex-direction: column; align-items: stretch; gap: 2px }
   .decision strong { font-size: 16px }
   .decision-label, .decision small { font-size: 12px }
   .quotes-grid { display: block; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding-inline: 18px }
