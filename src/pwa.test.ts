@@ -5,19 +5,20 @@ import { describe, expect, it } from 'vitest'
 const projectRoot = fileURLToPath(new URL('..', import.meta.url))
 
 describe('kontrakt PWA', () => {
-  it('oznacza odpowiedzi z cache i omija cache HTTP podczas próby sieciowej API', () => {
+  it('przekazuje błędy API do aplikacji bez zastępowania ich zapisem', () => {
     const worker = readFileSync(`${projectRoot}/public/sw.js`, 'utf8')
     expect(worker).toContain("new Request(request, { cache: 'no-store' })")
-    expect(worker).toContain("headers.set('X-GEM-Cache', 'true')")
+    expect(worker).not.toContain('X-GEM-Cache')
+    expect(worker).toContain("url.pathname === '/api/market' || url.pathname === '/api/quotes'")
   })
 
-  it('synchronizuje wersję rejestracji workera i obu cache', () => {
+  it('synchronizuje wersję rejestracji workera i cache', () => {
     const worker = readFileSync(`${projectRoot}/public/sw.js`, 'utf8')
     const entry = readFileSync(`${projectRoot}/src/main.tsx`, 'utf8')
 
-    expect(worker).toContain("const SHELL_CACHE = 'gem-shell-v6'")
-    expect(worker).toContain("const DATA_CACHE = 'gem-data-v6'")
-    expect(entry).toContain("register('/sw.js?v=6')")
+    expect(worker).toContain("const SHELL_CACHE = 'gem-shell-v7'")
+    expect(worker).not.toContain('DATA_CACHE')
+    expect(entry).toContain("register('/sw.js?v=7')")
   })
 
   it('ma komplet ikon zadeklarowanych w manifeście', () => {

@@ -1,7 +1,7 @@
 import { isPositiveNumber, isRecord } from './quotes.js'
 import type { Ticker } from './instruments.js'
 
-export type Close = { date: string; close: number }
+export type Close = { date: string; close: number; provider?: 'EODHD' }
 export type HistoryEntry = { ticker: Ticker; points: Close[] | null }
 
 export function checkedPoints(points: unknown): Close[] {
@@ -14,7 +14,8 @@ export function checkedPoints(points: unknown): Close[] {
       throw new Error('Nieprawidłowa historia cen')
     }
     previous = point.date
-    return { date: point.date, close: point.close }
+    if (point.provider !== undefined && point.provider !== 'EODHD') throw new Error('Nieznane źródło ceny')
+    return { date: point.date, close: point.close, ...(point.provider === 'EODHD' ? { provider: 'EODHD' as const } : {}) }
   })
 }
 

@@ -2,7 +2,7 @@ import express from 'express'
 import { createServer as createViteServer } from 'vite'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
-import { getMarketData, MarketDataError } from './server/market.js'
+import { marketResponse } from './server/market-response.js'
 import { dashboardData } from './server/dashboard.js'
 
 const app = express()
@@ -19,15 +19,9 @@ app.all('/api/quotes', (_request, response) => {
   return response.status(405).json({ error: 'Metoda niedozwolona' })
 })
 app.get('/api/market', async (_request, response) => {
-  try {
-    const data = await getMarketData()
-    response.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600')
-    return response.json(data)
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Nieznany błąd źródła danych'
-    const code = error instanceof MarketDataError ? error.code : 'UPSTREAM_UNAVAILABLE'
-    return response.status(502).json({ error: message, code })
-  }
+  const { status, body } = await marketResponse()
+  response.setHeader('Cache-Control', 'no-store')
+  return response.status(status).json(body)
 })
 app.all('/api/market', (_request, response) => {
   response.setHeader('Allow', 'GET')

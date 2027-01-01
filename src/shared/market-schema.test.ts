@@ -18,7 +18,7 @@ function marketResponse() {
         calendarVerifiedThroughYear: 2026,
       },
     assets: ASSETS.map((asset) => ({
-      ticker: asset.ticker,
+      ticker: asset.ticker, provider: 'Yahoo Finance',
       currency: 'USD',
       exchange: 'LSE',
       longName: asset.fullName,
@@ -38,6 +38,24 @@ function marketResponse() {
 }
 
 describe('parseMarketResponse', () => {
+  it('rejects mismatched boundary prices even if normalized points are consistent', () => {
+    const data = marketResponse()
+    data.assets[0].points[0] = { date: '2025-08-29', close: 99, normalized: -1 }
+    expect(() => parseMarketResponse(data)).toThrow()
+    data.assets[0].points[0] = { date: '2025-08-29', close: 100, normalized: 0 }
+    data.assets[0].points[1] = { date: '2026-08-28', close: 120, normalized: 20 }
+    expect(() => parseMarketResponse(data)).toThrow()
+  })
+
+  it('rejects insufficient calendar coverage and unknown sources', () => {
+    const data = marketResponse()
+    data.quality.calendarVerifiedThroughYear = 2025
+    expect(() => parseMarketResponse(data)).toThrow()
+    data.quality.calendarVerifiedThroughYear = 2027
+    data.assets[0].provider = 'unknown'
+    expect(() => parseMarketResponse(data)).toThrow()
+  })
+
   it('accepts a complete response with one common signal period', () => {
     expect(parseMarketResponse(marketResponse()).assets).toHaveLength(ASSETS.length)
   })

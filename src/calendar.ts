@@ -1,5 +1,5 @@
 const DAY = 24 * 60 * 60 * 1000
-export const LSE_CALENDAR_VERIFIED_THROUGH_YEAR = 2026
+export const LSE_CALENDAR_VERIFIED_THROUGH_YEAR = 2027
 export const LSE_TIME_ZONE = 'Europe/London'
 
 const LSE_HOLIDAY_OVERRIDES: Record<number, { add: readonly string[]; remove?: readonly string[] }> = {

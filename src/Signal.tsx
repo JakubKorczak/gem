@@ -35,7 +35,7 @@ export default function Signal({ open, show, close, now, online, dark }: Props) 
   })
 
   const schedule = rebalanceSchedule(now)
-  const data = market.data
+  const data = market.isError ? undefined : market.data
   const signal = data && calculateGemSignal(data.assets, data.isActionable ? currentHolding : '')
   const selected = signal?.selected
   const selectedMeta = ASSETS.find(asset => asset.ticker === selected?.ticker)
@@ -79,7 +79,7 @@ export default function Signal({ open, show, close, now, online, dark }: Props) 
     const candidateMeta = ASSETS.find((asset) => asset.ticker === signal.candidate.ticker)!
     const actionLabel = decision.condition ? decision.action + ' · ' + decision.condition.toLocaleLowerCase('pl-PL') : decision.action
     const actionDetail = !data.isActionable
-      ? 'Ten zapis pochodzi z wcześniejszego miesiąca i nie może być podstawą transakcji.'
+      ? 'Zapis ma charakter informacyjny i nie może być podstawą transakcji.'
       : schedule.isBeforeDecisionDay
       ? 'Wykonaj zmianę dopiero w planowanym dniu decyzji.'
       : schedule.isDecisionDay
@@ -90,9 +90,13 @@ export default function Signal({ open, show, close, now, online, dark }: Props) 
       ticker: asset.ticker, values: new Map(asset.points.map(point => [point.date, point.normalized])),
     }))
     content = <>
+      {data.blockedReason && <div className="state" role="status">
+        {data.blockedReason}
+        <button onClick={() => market.refetch()} disabled={!online || market.isFetching}>Spróbuj ponownie</button>
+      </div>}
       <p>{signalMonth} · {formatDate(data.signalDate)}</p>
       {(!online || data.dataMode !== 'live') && <p className="warning">
-        {data.isActionable ? 'Aktualny zapisany sygnał' : 'Stary zapis · bez decyzji'} · {formatDateTime(data.snapshotSavedAt)}
+        {data.isActionable ? 'Aktualny zapisany sygnał' : 'Zapis archiwalny · bez decyzji'} · {formatDateTime(data.snapshotSavedAt)}
       </p>}
       <h3>{selectedMeta.shortTicker} · {selectedMeta.name}</h3>
       <p>{selectedMeta.fullName}</p>
@@ -108,7 +112,7 @@ export default function Signal({ open, show, close, now, online, dark }: Props) 
         <dl>
           {[...data.assets].sort((a, b) => b.return12m - a.return12m).map(asset => (
             <div className="pair" key={asset.ticker}>
-              <dt><i style={{ background: seriesColor(asset.ticker, dark) }} /> {instrument(asset.ticker).shortTicker} · {asset.signalPrice.toLocaleString('pl-PL')} USD</dt>
+              <dt><i style={{ background: seriesColor(asset.ticker, dark) }} /> {instrument(asset.ticker).shortTicker} · {asset.signalPrice.toLocaleString('pl-PL')} USD · {asset.provider}</dt>
               <dd>{formatPercent(asset.return12m)}</dd>
             </div>
           ))}

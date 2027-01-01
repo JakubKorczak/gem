@@ -5,7 +5,7 @@ export const APP_GUIDE_SECTIONS = [
   },
   {
     title: 'Skąd są dane do sygnału?',
-    body: 'Aplikacja pobiera z Yahoo Finance skorygowane ceny zamknięcia z giełdy w Londynie. Sygnał wykorzystuje wyłącznie ostatni zakończony miesiąc i ten sam okres dla wszystkich ETF-ów.',
+    body: 'GEM porównuje skorygowane ceny zamknięcia z Londynu za ten sam okres dla wszystkich ETF-ów. Przy każdym wyniku znajdziesz źródło serii (Yahoo Finance lub EODHD). Na głównym wykresie każda linia zaczyna się od własnego pierwszego notowania w wybranym okresie.',
   },
   {
     title: 'Jak powstaje sygnał?',
@@ -25,7 +25,7 @@ export const APP_GUIDE_SECTIONS = [
   },
   {
     title: 'Co oznaczają statusy danych?',
-    body: 'Sygnał online pochodzi z bieżącego odczytu. Aktualny zapisany sygnał można wykorzystać bez sieci w tym samym miesiącu. Stary zapis służy tylko do informacji i nie pokazuje instrukcji transakcyjnej.',
+    body: 'Sygnał online pochodzi z bieżącego odczytu. Aktualny zapis działa bez sieci w tym samym miesiącu. Błąd weryfikacji danych blokuje decyzję do czasu poprawnego odświeżenia. Stary zapis służy tylko do informacji i nie pokazuje instrukcji transakcyjnej.',
   },
   {
     title: 'Jak działa offline i kalendarz?',

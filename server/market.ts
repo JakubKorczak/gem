@@ -1,7 +1,10 @@
+import { parseMarketResponse } from '../src/shared/market-schema.js'
+import { isPositiveNumber, isRecord } from '../src/shared/quotes.js'
 import { ASSETS } from '../src/shared/assets.js'
 import { LSE_CALENDAR_VERIFIED_THROUGH_YEAR, signalPeriod } from '../src/calendar.js'
 import type { MarketResponse, PricePoint } from '../src/types.js'
 
+import { alternative, enabled } from './eodhd.js'
 import { fetchYahooChart } from './yahoo.js'
 import { MarketDataError } from './market-error.js'
 export { MarketDataError } from './market-error.js'
@@ -9,41 +12,27 @@ export { YAHOO_MAX_UPSTREAM_WAIT_MS } from './yahoo.js'
 
 const cache = new Map<string, { expires: number; data: MarketResponse }>()
 
-type YahooResponse = {
-  chart?: {
-    result?: Array<{
-      meta: { currency?: string; exchangeName?: string; longName?: string }
-      timestamp?: number[]
-      indicators?: { adjclose?: Array<{ adjclose?: Array<number | null> }> }
-    }>
-    error?: unknown
-  }
-}
-
-function normalizePoints(timestamps: number[], closes: Array<number | null>): PricePoint[] {
-  if (timestamps.length !== closes.length) {
+function normalizePoints(timestamps: unknown, closes: unknown): PricePoint[] {
+  if (!Array.isArray(timestamps) || !Array.isArray(closes) || !timestamps.length || timestamps.length !== closes.length) {
     throw new MarketDataError('INVALID_UPSTREAM_DATA', 'Niespójna liczba dat i cen w źródle danych')
   }
-  const raw = timestamps
-    .map((timestamp, index) => ({
-      date: new Date(timestamp * 1000).toISOString().slice(0, 10),
-      close: closes[index],
-    }))
-    .filter((point) => point.close === null || Number.isFinite(point.close))
-    .filter((point): point is { date: string; close: number } => point.close !== null)
-
-  if (raw.length < 2 || raw.some((point) => point.close <= 0)) {
-    throw new MarketDataError('INVALID_UPSTREAM_DATA', 'Za mało poprawnych danych do policzenia 12 miesięcy')
-  }
-  for (let index = 1; index < raw.length; index += 1) {
-    if (raw[index - 1].date >= raw[index].date) {
-      throw new MarketDataError('INVALID_UPSTREAM_DATA', 'Daty notowań są nieuporządkowane lub zduplikowane')
+  const points: PricePoint[] = []
+  let previous = ''
+  for (const [index, time] of timestamps.entries()) {
+    const close: unknown = closes[index]
+    if (!isPositiveNumber(time) || time > Date.now() / 1000 + 60 || (close !== null && !isPositiveNumber(close))) {
+      throw new MarketDataError('INVALID_UPSTREAM_DATA', 'Nieprawidłowa data lub cena zamknięcia')
     }
+    const date = new Date(time * 1000).toISOString().slice(0, 10)
+    if (date <= previous) throw new MarketDataError('INVALID_UPSTREAM_DATA', 'Nieuporządkowane daty notowań')
+    previous = date
+    if (close !== null) points.push({ date, close, normalized: 0 })
   }
-  return raw.map((point) => ({ ...point, normalized: 0 }))
+  return points
 }
 
 type AssetHistory = {
+  provider: 'Yahoo Finance' | 'EODHD'
   ticker: (typeof ASSETS)[number]['ticker']
   currency: string
   exchange: string
@@ -56,26 +45,21 @@ function pointAt(history: AssetHistory, isoDate: string) {
 }
 
 async function fetchAssetHistory(ticker: (typeof ASSETS)[number]['ticker']): Promise<AssetHistory> {
-  const payload = await fetchYahooChart(ticker) as YahooResponse
-  const result = payload.chart?.result?.[0]
-  const timestamps = result?.timestamp
-  const closes = result?.indicators?.adjclose?.[0]?.adjclose
-  if (!result || !timestamps || !closes) {
-    throw new MarketDataError('INVALID_UPSTREAM_DATA', `Brak notowań dla ${ticker}`)
+  const payload = await fetchYahooChart(ticker)
+  const chart = isRecord(payload) && isRecord(payload.chart) ? payload.chart : null
+  const result: unknown = Array.isArray(chart?.result) ? chart.result[0] : null
+  if (chart?.error || !isRecord(result) || !isRecord(result.meta) || result.meta.symbol !== ticker
+    || result.meta.currency !== 'USD' || result.meta.exchangeName !== 'LSE' || result.meta.dataGranularity !== '1d'
+    || !isRecord(result.indicators) || !Array.isArray(result.indicators.adjclose)) {
+    throw new MarketDataError('INVALID_UPSTREAM_DATA', `Nieprawidłowe dane dla ${ticker}`)
   }
-  if (result.meta.currency !== 'USD' || result.meta.exchangeName !== 'LSE') {
-    throw new MarketDataError(
-      'INVALID_UPSTREAM_DATA',
-      `Nieoczekiwany rynek lub waluta dla ${ticker}`,
-    )
-  }
-
   return {
     ticker,
+    provider: 'Yahoo Finance',
     currency: result.meta.currency,
     exchange: result.meta.exchangeName,
-    longName: result.meta.longName ?? ticker,
-    points: normalizePoints(timestamps, closes),
+    longName: typeof result.meta.longName === 'string' ? result.meta.longName : ticker,
+    points: normalizePoints(result.timestamp, result.indicators.adjclose[0]?.adjclose),
   }
 }
 
@@ -96,6 +80,7 @@ function buildAsset(history: AssetHistory, signalStartDate: string, signalDate: 
 
   return {
     ticker: history.ticker,
+    provider: history.provider,
     currency: history.currency,
     exchange: history.exchange,
     longName: history.longName,
@@ -119,14 +104,42 @@ export async function getMarketData(): Promise<MarketResponse> {
     )
   }
 
-  const cached = cache.get(period.signalMonth)
+  const key = period.signalMonth + ':' + ASSETS.filter(a => enabled(a.ticker, 'signal')).map(a => a.ticker).join()
+  const cached = cache.get(key)
   if (cached && cached.expires > Date.now()) return cached.data
 
-  const histories = await Promise.all(ASSETS.map((asset) => fetchAssetHistory(asset.ticker)))
+  const results = await Promise.allSettled(ASSETS.map(async ({ ticker }): Promise<AssetHistory> => {
+    const history = await fetchAssetHistory(ticker)
+    const { signalStartDate, signalDate } = period
+    if (pointAt(history, signalStartDate) && pointAt(history, signalDate)) return history
+    const replacement = await alternative(ticker, 'signal', signalStartDate, signalDate, history.points)
+    if (!replacement) return history
+    return {
+      ...history, provider: 'EODHD',
+      points: replacement.map(point => ({ ...point, normalized: 0 })),
+    }
+  }))
+  // A fast network error must not mask a confirmed data problem on another ETF.
+  const histories: AssetHistory[] = []
+  let unavailable: MarketDataError | undefined
+  for (const result of results) {
+    if (result.status === 'fulfilled') histories.push(result.value)
+    else if (result.reason instanceof MarketDataError && result.reason.code === 'UPSTREAM_UNAVAILABLE') {
+      unavailable = result.reason
+    } else throw result.reason
+  }
+  const missing = histories.flatMap(history => [period.signalStartDate, period.signalDate]
+    .filter(date => !pointAt(history, date))
+    .map(date => ({ ticker: history.ticker, date })))
+  if (missing.length) {
+    const dates = missing.map(({ ticker, date }) => ticker + ' (' + date + ')').join(', ')
+    throw new MarketDataError('INCOMPLETE_MONTH_END', 'Brakuje skorygowanych cen zamknięcia dla ' + dates, missing)
+  }
+  if (unavailable) throw unavailable
   const assets = histories.map((history) => buildAsset(history, period.signalStartDate, period.signalDate))
   const data: MarketResponse = {
     generatedAt: new Date().toISOString(),
-    source: 'Yahoo Finance — notowania LSE, ceny skorygowane',
+    source: [...new Set(assets.map(asset => asset.provider))].join(', ') + ' — notowania LSE, ceny skorygowane',
     signalMonth: period.signalMonth,
     signalDate: period.signalDate,
     signalStartDate: period.signalStartDate,
@@ -139,6 +152,11 @@ export async function getMarketData(): Promise<MarketResponse> {
     assets,
   }
 
-  cache.set(period.signalMonth, { expires: Date.now() + 15 * 60 * 1000, data })
+  try {
+    parseMarketResponse(data)
+  } catch {
+    throw new MarketDataError('INVALID_UPSTREAM_DATA', 'Niespójne dane sygnału GEM')
+  }
+  cache.set(key, { expires: Date.now() + 15 * 60 * 1000, data })
   return data
 }

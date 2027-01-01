@@ -95,6 +95,18 @@ export default function App() {
 
   const { labels, series } = useMemo(() => comparison(history.data ?? [], quotes.data?.quotes ?? [], period),
     [history.data, quotes.data, period])
+  const ranges = new Map<string, Ticker[]>()
+  for (const { ticker, start, end, expectedStart } of series) {
+    const dates = [
+      start !== labels[0] || start > expectedStart ? 'od ' + displayDate(start) : '',
+      end !== labels.at(-1) ? 'do ' + displayDate(end) : '',
+    ].filter(Boolean).join(' ')
+    if (dates) ranges.set(dates, [...(ranges.get(dates) ?? []), ticker])
+  }
+  const rangeGroups = [...ranges].map(([dates, symbols], i) => ({
+    dates, symbols, id: (modal === 'chart' ? 'zoom-range-' : 'range-') + i,
+  }))
+  const supplemented = history.data?.filter(entry => entry.points?.some(point => point.provider === 'EODHD')) ?? []
   const visible = series.filter(item => !hidden.includes(item.ticker))
   const shown = visible.length ? visible : series
   const toggle = (ticker: Ticker) => {
@@ -138,7 +150,9 @@ export default function App() {
           const active = shown.some(item => item.ticker === ticker)
           const last = values ? [...values.values()].at(-1) : undefined
           return (
-            <button key={ticker} aria-pressed={active} disabled={!values || (active && shown.length === 1)}
+            <button key={ticker} aria-pressed={active}
+              aria-describedby={rangeGroups.find(group => group.symbols.includes(ticker))?.id}
+              disabled={!values || (active && shown.length === 1)}
               onClick={() => toggle(ticker)}>
               <span><i style={{ background: seriesColor(ticker, dark) }} />{instrument(ticker).shortTicker}</span>
               <strong>{last === undefined ? loading ? '…' : 'Brak danych' : formatPercent(last)}</strong>
@@ -146,6 +160,11 @@ export default function App() {
           )
         })}
       </div>
+      {rangeGroups.length > 0 && <div className="range-notes">
+        {rangeGroups.map(({ id, symbols, dates }) => (
+          <span key={id} id={id}>{symbols.map(ticker => instrument(ticker).shortTicker).join(', ')} · {dates}</span>
+        ))}
+      </div>}
       {(history.isRefetchError || !online) && shown.length > 0 && <small className="warning">Wykres z pamięci</small>}
     </>
   )
@@ -182,6 +201,12 @@ export default function App() {
             failed={quotes.isError} pending={quotes.isPending} dark={dark} />
         </section>
         <footer>
+          {supplemented.map(({ ticker, points }) => (
+            <details key={ticker}>
+              <summary>{instrument(ticker).shortTicker} · uzupełnienia z EODHD</summary>
+              {points?.filter(point => point.provider === 'EODHD').map(point => displayDate(point.date)).join(', ')}
+            </details>
+          ))}
           <span>{online ? 'Dane opóźnione' : 'Offline'} · Yahoo Finance{tickers.some(t => 'gpwIsin' in instrument(t)) && ' i GPW Benchmark'}</span>
         </footer>
       </main>

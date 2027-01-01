@@ -4,6 +4,7 @@ import {
   decisionDates,
   firstTradingDay,
   isLseTradingDay,
+  lseHolidays,
   lastTradingDay,
   lseDateKey,
   rebalanceSchedule,
@@ -62,9 +63,22 @@ describe('kalendarz decyzji GEM', () => {
     expect(lseDateKey(new Date('2026-12-01T00:00:00Z'))).toBe('2026-12-01')
   })
 
+  it('pokrywa oficjalny kalendarz 2027, w tym obie skrócone sesje', () => {
+    expect(lseHolidays(2027).map(d => d.toISOString().slice(5, 10)).sort())
+      .toEqual(['01-01', '03-26', '03-29', '05-03', '05-31', '08-30', '12-27', '12-28'])
+    expect(isLseTradingDay(new Date('2027-12-24'))).toBe(true)
+    expect(lastTradingDay(2027, 11).getUTCDate()).toBe(31)
+    expect(firstTradingDay(2027, 4).getUTCDate()).toBe(4)
+    expect(lastTradingDay(2027, 4).getUTCDate()).toBe(28)
+    expect(lastTradingDay(2027, 0).getUTCDate()).toBe(29)
+    expect(signalPeriod(new Date('2027-01-01T00:00:00Z'))).toEqual({
+      signalMonth: '2027-01', signalStartDate: '2025-12-31', signalDate: '2026-12-31', calendarVerified: true,
+    })
+  })
+
   it('oznacza sygnał jako nieweryfikowany po końcu znanego kalendarza LSE', () => {
-    expect(signalPeriod(new Date('2027-01-04T12:00:00Z')).calendarVerified).toBe(false)
-    expect(signalPeriod(new Date('2027-02-02T12:00:00Z')).calendarVerified).toBe(false)
+    expect(signalPeriod(new Date('2028-01-04T12:00:00Z')).calendarVerified).toBe(false)
+    expect(signalPeriod(new Date('2028-02-02T12:00:00Z')).calendarVerified).toBe(false)
   })
 
   it('tworzy po jednym terminie na pierwszy dzień sesyjny każdego miesiąca', () => {
@@ -82,6 +96,7 @@ describe('kalendarz decyzji GEM', () => {
     expect(calendar.match(/BEGIN:VALARM/g)).toHaveLength(6)
     expect(calendar).toContain('DTSTART:20260901T090000')
     expect(calendar).toContain('Dziś dzień decyzji GEM. Otwórz aplikację i wykonaj checklistę.')
-    expect(calendar).toContain('Terminy po 2026 r. potwierdź w aktualnym kalendarzu LSE.')
+    expect(calendar).not.toContain('Terminy po')
+    expect(createDecisionCalendar(new Date('2027-12-01T08:00:00Z'), 3)).toContain('Terminy po 2027 r. potwierdź w aktualnym kalendarzu LSE.')
   })
 })

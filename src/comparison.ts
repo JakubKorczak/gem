@@ -46,30 +46,23 @@ function cutoff(end: string, period: Period) {
 }
 
 export function comparison(history: HistoryEntry[], quotes: QuoteEntry[], period: Period) {
-  const prices = history.flatMap(({ ticker, points }) => {
-    if (!points) return []
-    const values = new Map(points.map(point => [point.date, point.close]))
+  const series = history.flatMap(({ ticker, points }) => {
+    if (!points?.length) return []
+    const prices = [...points]
     const quote = quotes.find(entry => entry.ticker === ticker)?.quote
     if (quote) {
       const date = new Date(quote.quotedAt).toISOString().slice(0, 10)
-      if (date > points.at(-1)!.date) values.set(date, quote.price)
+      if (date > prices.at(-1)!.date) prices.push({ date, close: quote.price })
     }
-    return [{ ticker, values }]
+
+    const end = prices.at(-1)!.date
+    const expectedStart = cutoff(end, period)
+    const window = prices.filter(point => point.date >= expectedStart)
+    if (window.length < 2) return []
+    const { date: start, close: base } = window[0]
+    const values = new Map(window.map(({ date, close }) => [date, (close / base - 1) * 100]))
+    return [{ ticker, values, start, end, expectedStart }]
   })
-  const dates = [...new Set(prices.flatMap(item => [...item.values.keys()]))].sort()
-  if (!dates.length) return { labels: [], series: [] }
-  const from = cutoff(dates.at(-1)!, period)
-  const available = prices.filter(item => dates.filter(date => date >= from && item.values.has(date)).length >= 2)
-  const start = dates.find(date => date >= from && available.every(item => item.values.has(date)))
-  if (!start) return { labels: [], series: [] }
-  const labels = dates.filter(date => date >= start && available.some(item => item.values.has(date)))
-  const series = available.flatMap(({ ticker, values }) => {
-    const base = values.get(start)!
-    const normalized = new Map<string, number>()
-    for (const [date, close] of values) {
-      if (date >= start) normalized.set(date, (close / base - 1) * 100)
-    }
-    return normalized.size > 1 ? [{ ticker, values: normalized }] : []
-  })
+  const labels = [...new Set(series.flatMap(item => [...item.values.keys()]))].sort()
   return { labels, series }
 }

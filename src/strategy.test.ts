@@ -4,7 +4,7 @@ import type { AssetMarketData } from './types'
 
 function asset(ticker: AssetMarketData['ticker'], return12m: number): AssetMarketData {
   return {
-    ticker, return12m, currency: 'USD', exchange: 'LSE', longName: ticker,
+    ticker, provider: 'Yahoo Finance', return12m, currency: 'USD', exchange: 'LSE', longName: ticker,
     lastPrice: 100, signalPrice: 99, signalStartPrice: 90,
     lastTradingDay: '2026-08-25', signalDate: '2026-07-31', signalStartDate: '2025-07-31', points: [],
   }

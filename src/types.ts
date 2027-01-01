@@ -1,4 +1,4 @@
-import type { AssetTicker } from './shared/assets'
+import type { AssetTicker } from './shared/assets.js'
 
 export type PricePoint = {
   date: string
@@ -6,7 +6,10 @@ export type PricePoint = {
   normalized: number
 }
 
+export type MissingPrice = { ticker: AssetTicker; date: string }
+
 export type AssetMarketData = {
+  provider: 'Yahoo Finance' | 'EODHD'
   ticker: AssetTicker
   currency: string
   exchange: string

@@ -6,7 +6,7 @@ function storedSnapshot() {
   const start = 100
   const end = 110
   return JSON.stringify({
-    version: 3,
+    version: 4,
     savedAt: '2026-09-02T10:05:00.000Z',
     market: {
       generatedAt: '2026-09-02T10:00:00.000Z',
@@ -21,7 +21,7 @@ function storedSnapshot() {
         calendarVerifiedThroughYear: 2026,
       },
       assets: ASSETS.map((asset) => ({
-        ticker: asset.ticker,
+        ticker: asset.ticker, provider: 'Yahoo Finance',
         currency: 'USD',
         exchange: 'LSE',
         longName: asset.fullName,
@@ -54,11 +54,12 @@ describe('snapshot danych rynkowych', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllGlobals()
   })
 
   it('accepts the current version with a complete market payload', () => {
-    expect(parseStoredSnapshot(storedSnapshot()).version).toBe(3)
+    expect(parseStoredSnapshot(storedSnapshot()).version).toBe(4)
   })
 
   it('zmienia klucz zapytania wraz z londyńskim miesiącem i zawsze odświeża po wznowieniu', () => {
@@ -95,7 +96,7 @@ describe('snapshot danych rynkowych', () => {
   it('marks a snapshot from a previous month as stale and non-actionable', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-10-02T10:00:00Z'))
-    values.set('gem-last-market-signal-v3', storedSnapshot())
+    values.set('gem-last-market-signal-v4', storedSnapshot())
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') }))
 
     const stale = await getMarketData()
@@ -132,7 +133,7 @@ describe('snapshot danych rynkowych', () => {
       asset.points[0].date = '2025-08-28'
       asset.points[1].date = '2026-08-27'
     })
-    values.set('gem-last-market-signal-v3', JSON.stringify(snapshot))
+    values.set('gem-last-market-signal-v4', JSON.stringify(snapshot))
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') }))
 
     const stale = await getMarketData()
@@ -143,10 +144,60 @@ describe('snapshot danych rynkowych', () => {
     vi.useRealTimers()
   })
 
+  it.each(['INCOMPLETE_MONTH_END', 'INVALID_UPSTREAM_DATA', 'UNVERIFIED_CALENDAR', 'bad body'])(
+    'blocks a current snapshot after %s, including offline restart, until fresh valid data arrive', async code => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date('2026-09-02T10:00:00Z'))
+      const { market } = JSON.parse(storedSnapshot())
+      values.set('gem-last-market-signal-v4', storedSnapshot())
+      vi.stubGlobal('fetch', vi.fn(async () => code === 'bad body' ? Response.json({}) :
+        Response.json({ code, error: 'Błąd danych' }, { status: 502 })))
+      expect((await getMarketData()).isActionable).toBe(false)
+      vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') }))
+      vi.resetModules()
+      const client = await import('./market-client')
+      expect(await client.getMarketData()).toMatchObject({ isActionable: false, dataMode: 'stale' })
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json(market)))
+      expect((await client.getMarketData()).isActionable).toBe(true)
+      vi.useRealTimers()
+    })
+
+  it('blocks archived v3 snapshots but retains their history', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-09-02T10:00:00Z'))
+    const snapshot = JSON.parse(storedSnapshot())
+    snapshot.version = 3
+    for (const asset of snapshot.market.assets) delete asset.provider
+    values.set('gem-last-market-signal-v3', JSON.stringify(snapshot))
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') }))
+    expect(await getMarketData()).toMatchObject({ dataMode: 'stale', isActionable: false, signalMonth: '2026-09' })
+    expect(values.has('gem-last-market-signal-v3')).toBe(false)
+  })
+
+  it('distinguishes a temporary failure from disabling a source used by the snapshot', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-09-02T10:00:00Z'))
+    const snapshot = JSON.parse(storedSnapshot())
+    snapshot.market.assets[0].provider = 'EODHD'
+    values.set('gem-last-market-signal-v4', JSON.stringify(snapshot))
+    const eodhdTickers = ['EIMI.L']
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ code: 'UPSTREAM_UNAVAILABLE', eodhdTickers }, { status: 502 })))
+    expect((await getMarketData()).isActionable).toBe(true)
+    eodhdTickers.pop()
+    expect((await getMarketData()).isActionable).toBe(false)
+  })
+
+  it('names the ETF and the required date if there is no local snapshot', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+      code: 'INCOMPLETE_MONTH_END', missing: [{ ticker: 'CNDX.L', date: '2025-12-31' }],
+    }, { status: 502 })))
+    await expect(getMarketData()).rejects.toThrow('CNDX z 31 grudnia 2025 r.')
+  })
+
   it('recovers from an API failure when the network response returns', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-09-02T10:00:00Z'))
-    values.set('gem-last-market-signal-v3', storedSnapshot())
+    values.set('gem-last-market-signal-v4', storedSnapshot())
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') }))
     expect((await getMarketData()).dataMode).toBe('cached-current')
 

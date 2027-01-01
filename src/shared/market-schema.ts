@@ -1,5 +1,5 @@
-import { ASSETS, type AssetTicker } from './assets'
-import type { AssetMarketData, MarketResponse, PricePoint } from '../types'
+import { ASSETS, type AssetTicker } from './assets.js'
+import type { AssetMarketData, MarketResponse, PricePoint } from '../types.js'
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 const ISO_MONTH = /^\d{4}-\d{2}$/
@@ -15,7 +15,7 @@ function requireString(value: unknown, field: string) {
 
 function requireDate(value: unknown, field: string) {
   const date = requireString(value, field)
-  if (!ISO_DATE.test(date) || Number.isNaN(Date.parse(`${date}T12:00:00Z`))) {
+  if (!ISO_DATE.test(date) || Number.isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) {
     throw new Error(`Nieprawidłowa data ${field}`)
   }
   return date
@@ -63,7 +63,9 @@ function parseAsset(value: unknown, index: number): AssetMarketData {
     }
   }
 
+  if (value.provider !== 'Yahoo Finance' && value.provider !== 'EODHD') throw new Error('Nieznane źródło cen')
   const asset: AssetMarketData = {
+    provider: value.provider,
     ticker: requireTicker(value.ticker),
     currency: requireString(value.currency, `assets[${index}].currency`),
     exchange: requireString(value.exchange, `assets[${index}].exchange`),
@@ -85,8 +87,11 @@ function parseAsset(value: unknown, index: number): AssetMarketData {
     throw new Error(`Punkty nie obejmują pełnego okresu dla ${asset.ticker}`)
   }
 
+  if (points[0].close !== asset.signalStartPrice || points.at(-1)?.close !== asset.signalPrice) {
+    throw new Error(`Niespójne ceny graniczne dla ${asset.ticker}`)
+  }
   const expectedReturn = ((asset.signalPrice / asset.signalStartPrice) - 1) * 100
-  if (Math.abs(expectedReturn - asset.return12m) > 0.000001) {
+  if (!Number.isFinite(expectedReturn) || Math.abs(expectedReturn - asset.return12m) > 0.000001) {
     throw new Error(`Niespójna stopa zwrotu dla ${asset.ticker}`)
   }
   if (asset.currency !== 'USD' || asset.exchange !== 'LSE') {
@@ -125,6 +130,9 @@ export function parseMarketResponse(value: unknown): MarketResponse {
     'quality.calendarVerifiedThroughYear',
     true,
   )
+  if (!Number.isInteger(calendarVerifiedThroughYear) || calendarVerifiedThroughYear < Number(signalMonth.slice(0, 4))) {
+    throw new Error('Kalendarz nie obejmuje miesiąca decyzji')
+  }
   const assets = value.assets.map(parseAsset)
   const tickers = new Set(assets.map((asset) => asset.ticker))
 

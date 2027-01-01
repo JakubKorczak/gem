@@ -1,4 +1,4 @@
-import { getMarketData, MarketDataError } from '../server/market.js'
+import { marketResponse } from '../server/market-response.js'
 
 export default {
   async fetch(request: Request) {
@@ -9,17 +9,7 @@ export default {
       )
     }
 
-    try {
-      const data = await getMarketData()
-      return Response.json(data, {
-        headers: {
-          'Cache-Control': 'public, max-age=0, s-maxage=300, stale-while-revalidate=600',
-        },
-      })
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Nieznany błąd źródła danych'
-      const code = error instanceof MarketDataError ? error.code : 'UPSTREAM_UNAVAILABLE'
-      return Response.json({ error: message, code }, { status: 502 })
-    }
+    const { status, body } = await marketResponse()
+    return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
   },
 }
