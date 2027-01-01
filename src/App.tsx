@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Maximize2, Moon, RefreshCw, SlidersHorizontal, Sun } from 'lucide-react'
-import { DEFAULT_TICKERS, INSTRUMENTS, instrument, parseTickers, type Ticker } from './shared/instruments'
-import { comparison, PERIODS, seriesColor, type Period } from './comparison'
+import { INSTRUMENTS, instrument, type Ticker } from './shared/instruments'
+import { comparison, PERIODS, seriesColor } from './comparison'
+import { PRESETS, matchesPreset, persist, readPreferences, saveHidden, savePeriod, saveTickers } from './preferences'
 import { formatPercent } from './format'
 import { getHistory, getQuotes } from './quotes-client'
 import { MarketQuotes } from './MarketQuotes'
@@ -10,24 +11,7 @@ import { Modal } from './Modal'
 import { PerformanceChart } from './PerformanceChart'
 import Signal from './Signal'
 
-const selectionKey = 'gem-instruments-v1'
 const themeKey = 'gem-theme'
-
-function readTickers() {
-  try {
-    return parseTickers(localStorage.getItem(selectionKey))
-  } catch {
-    return DEFAULT_TICKERS
-  }
-}
-
-function persist(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value)
-  } catch {
-    // The selection still works in memory when storage is disabled.
-  }
-}
 
 function Picker({ current, save, close }: {
   current: Ticker[]; save: (items: Ticker[]) => void; close: () => void
@@ -35,6 +19,16 @@ function Picker({ current, save, close }: {
   const [selected, setSelected] = useState(current)
   return (
     <Modal title="Instrumenty" close={close}>
+      <div className="presets" role="group" aria-label="Gotowe zestawy">
+        {PRESETS.map(({ label, tickers }) => {
+          const active = matchesPreset(selected, tickers)
+          return (
+            <button key={label} aria-pressed={active} onClick={() => setSelected(tickers)}>
+              {active && <Check size={16} aria-hidden="true" />}{label}
+            </button>
+          )
+        })}
+      </div>
       <div className="picker">
         {[...new Set(INSTRUMENTS.map(item => item.group))].map(group => (
           <fieldset key={group}>
@@ -51,7 +45,7 @@ function Picker({ current, save, close }: {
         ))}
       </div>
       <div className="actions">
-        <button onClick={() => setSelected(DEFAULT_TICKERS)}>Przywróć domyślne</button>
+        <button onClick={() => setSelected([])} disabled={!selected.length}>Wyczyść</button>
         <button className="primary" disabled={!selected.length}
           onClick={() => save(INSTRUMENTS.filter(item => selected.includes(item.ticker)).map(item => item.ticker))}>
           Zapisz ({selected.length})
@@ -66,9 +60,7 @@ const displayDate = (date: string) => shortDate.format(new Date(date + 'T12:00:0
 
 export default function App() {
   const [dark, setDark] = useState(() => document.documentElement.dataset.theme !== 'light')
-  const [tickers, setTickers] = useState(readTickers)
-  const [hidden, setHidden] = useState<Ticker[]>([])
-  const [period, setPeriod] = useState<Period>('1R')
+  const [{ tickers, hidden, period }, setPreferences] = useState(readPreferences)
   const [modal, setModal] = useState<'picker' | 'signal' | 'chart' | null>(null)
   const close = () => setModal(null)
   const [now, setNow] = useState(() => new Date())
@@ -107,7 +99,9 @@ export default function App() {
   const shown = visible.length ? visible : series
   const toggle = (ticker: Ticker) => {
     const excluded = visible.length ? hidden : []
-    setHidden(excluded.includes(ticker) ? excluded.filter(item => item !== ticker) : [...excluded, ticker])
+    const next = excluded.includes(ticker) ? excluded.filter(item => item !== ticker) : [...excluded, ticker]
+    setPreferences(current => ({ ...current, hidden: next }))
+    saveHidden(next)
   }
   const loading = history.isPending && online
   const fetching = history.isFetching || quotes.isFetching
@@ -125,7 +119,10 @@ export default function App() {
           {labels.length > 0 && <span className="dates">{displayDate(labels[0])} – {displayDate(labels.at(-1)!)}</span>}
         </div>
         <div className="periods" role="group" aria-label="Zakres wykresu">
-          {PERIODS.map(key => <button key={key} aria-pressed={key === period} onClick={() => setPeriod(key)}>{key}</button>)}
+          {PERIODS.map(key => <button key={key} aria-pressed={key === period} onClick={() => {
+            setPreferences(current => ({ ...current, period: key }))
+            savePeriod(key)
+          }}>{key}</button>)}
         </div>
         {modal !== 'chart' && <button className="icon expand" aria-label="Powiększ wykres" onClick={() => setModal('chart')}><Maximize2 /></button>}
       </div>
@@ -185,13 +182,14 @@ export default function App() {
             failed={quotes.isError} pending={quotes.isPending} dark={dark} />
         </section>
         <footer>
-          <span>{online ? 'Dane opóźnione' : 'Offline'} · Yahoo Finance{tickers.some(t => instrument(t).exchange === 'WSE') && ' i GPW Benchmark'}</span>
+          <span>{online ? 'Dane opóźnione' : 'Offline'} · Yahoo Finance{tickers.some(t => 'gpwIsin' in instrument(t)) && ' i GPW Benchmark'}</span>
         </footer>
       </main>
       {modal === 'picker' && <Picker current={tickers} close={close} save={items => {
-        setTickers(items)
-        setHidden([])
-        persist(selectionKey, items.join())
+        if (!matchesPreset(items, tickers)) {
+          setPreferences(current => ({ ...current, tickers: items, hidden: [] }))
+          saveTickers(items)
+        }
         close()
       }} />}
       {modal === 'chart' && <Modal wide title="Porównanie" close={close}>{chart}</Modal>}

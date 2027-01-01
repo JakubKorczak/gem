@@ -1,16 +1,34 @@
 import type { HistoryEntry } from './shared/history'
-import { INSTRUMENTS, type Ticker } from './shared/instruments'
+import type { Ticker } from './shared/instruments'
 import type { QuoteEntry } from './shared/quotes'
 
 export const PERIODS = ['1T', '1M', '3M', '6M', '1R'] as const
 export type Period = typeof PERIODS[number]
 
+const colors: Record<Ticker, [dark: string, light: string]> = {
+  'EIMI.L': ['#c0f464', '#618606'],
+  'IWDA.L': ['#69a5ff', '#2367db'],
+  'CNDX.L': ['#bd8bff', '#9344d5'],
+  'CBU0.L': ['#ffab60', '#cd6109'],
+  'IB01.L': ['#43d8cd', '#008b82'],
+  'ETFBM40TR.WA': ['#ff926e', '#d55531'],
+  'ETFBW20TR.WA': ['#9985ff', '#7553dc'],
+  'ETFBNDXPL.WA': ['#4895ef', '#115f9d'],
+  'ETFBSPXPL.WA': ['#f077c1', '#b74792'],
+  'ETFBS80TR.WA': ['#44bfd2', '#007589'],
+  'ETFBCASH.WA': ['#eab445', '#946100'],
+  'ETFBTBSP.WA': ['#32d79a', '#00764a'],
+  'WIG.WA': ['#fc789a', '#cf3560'],
+  'WIG20.WA': ['#f7d452', '#a67d00'],
+  'MWIG40.WA': ['#5bcaff', '#0881bb'],
+  'SWIG80.WA': ['#f08cfa', '#bc37bb'],
+  '^GSPC': ['#70dd90', '#198549'],
+  '^NDX': ['#fc705b', '#d03e27'],
+  '^GDAXI': ['#a8acff', '#5e5bbd'],
+}
+
 export function seriesColor(ticker: Ticker, dark: boolean) {
-  const index = INSTRUMENTS.findIndex(item => item.ticker === ticker)
-  const palette = dark
-    ? ['#c0f464', '#69a5ff', '#bd8bff', '#ffab60', '#43d8cd', '#fc789a', '#f7d452', '#5bcaff', '#f08cfa', '#70dd90', '#fc705b', '#a8acff']
-    : ['#618606', '#2367db', '#9344d5', '#cd6109', '#008b82', '#cf3560', '#a67d00', '#0881bb', '#bc37bb', '#198549', '#d03e27', '#5e5bbd']
-  return palette[index]
+  return colors[ticker][dark ? 0 : 1]
 }
 
 export type Series = { ticker: Ticker; values: Map<string, number> }

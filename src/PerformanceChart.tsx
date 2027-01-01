@@ -17,6 +17,7 @@ const font = { family: 'DM Sans Variable, sans-serif', size: 12 }
 export function PerformanceChart({ labels, series, dark, period = '1R' }: Props) {
   const tickColor = dark ? '#9a9fa9' : '#606979'
   const short = period === '1T' || period === '1M' || period === '3M'
+  const months = period === '1R' ? 12 : 6
   const date = new Intl.DateTimeFormat('pl-PL', short ? { day: 'numeric', month: 'short' } : { month: 'short' })
   const datasets = series.map(({ ticker, values }) => {
     const color = seriesColor(ticker, dark)
@@ -56,8 +57,15 @@ export function PerformanceChart({ labels, series, dark, period = '1R' }: Props)
         scales: {
           x: {
             grid: { display: false }, border: { display: false },
+            afterBuildTicks: axis => {
+              if (!short) {
+                axis.ticks = axis.ticks
+                  .filter(({ value }) => value === 0 || labels[value].slice(0, 7) !== labels[value - 1].slice(0, 7))
+                  .slice(-months)
+              }
+            },
             ticks: {
-              color: tickColor, font, maxTicksLimit: short ? 6 : period === '1R' ? 12 : 6,
+              color: tickColor, font, maxTicksLimit: months,
               maxRotation: 0, padding: 8, autoSkipPadding: 18,
               callback: value => date.format(new Date(labels[Number(value)] + 'T12:00:00')),
             },

@@ -51,8 +51,9 @@ type Props = {
 
 export function MarketQuotes({ tickers, data, now, online, failed, pending, dark }: Props) {
   const [detail, setDetail] = useState<Ticker | null>(null)
+  const longSymbols = tickers.some(ticker => instrument(ticker).shortTicker.length > 7)
   return (
-    <div className="quotes-grid">
+    <div className={longSymbols ? 'quotes-grid long-symbols' : 'quotes-grid'}>
       {tickers.map(ticker => {
         const item = instrument(ticker)
         const quote = data?.quotes.find(entry => entry.ticker === ticker)?.quote

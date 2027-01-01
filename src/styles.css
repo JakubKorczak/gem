@@ -101,6 +101,7 @@ i { display: inline-block; flex-shrink: 0; width: 9px; height: 9px; border-radiu
 .legend button[aria-pressed=false]:disabled { opacity: .75 }
 .section-head { margin: 0 0 16px }
 .quotes-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px }
+.quotes-grid.long-symbols { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)) }
 .up { --direction: var(--up) }
 .down { --direction: var(--down) }
 .flat { --direction: var(--muted) }
@@ -162,6 +163,14 @@ dialog::backdrop { background: #030609a6; backdrop-filter: blur(5px) }
 .modal-body > .section-head { position: sticky; top: 0; background: var(--panel); z-index: 1; padding: 14px 0 10px; margin-bottom: 4px }
 .wide { width: 96vw; max-height: 96dvh }
 .wide .chart-wrap { height: max(210px, 60dvh) }
+.presets { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px }
+.presets button { border: 1px solid var(--border); background: var(--soft); font-size: 13px; gap: 5px }
+.presets [aria-pressed=true] {
+  border-color: var(--brand);
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+}
+.presets svg { color: var(--brand) }
 .picker { margin-bottom: 10px }
 fieldset { padding: 0; border: none; min-width: 0 }
 legend { font-size: 13px; color: var(--muted); font-weight: 600; padding: 12px 0 6px }
@@ -256,6 +265,7 @@ details { min-width: 0; border-top: 1px solid var(--border) }
   }
   .symbol { font-size: 16px; gap: 6px }
   .name { font-size: 12px }
+  .long-symbols .name { white-space: normal }
   .time { font-size: 11px; justify-self: start }
   .price { font-size: 17px; letter-spacing: -.03em }
   .price small { font-size: 11px }

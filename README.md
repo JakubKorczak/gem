@@ -27,7 +27,14 @@ Notowania pobierane są serwerowo z publicznego endpointu Yahoo Finance i buforo
 
 ## Wykresy i notowania
 
-Domyślnie strona pokazuje EIMI, IWDA, CNDX, CBU0 i IB01. Przycisk **Instrumenty** pozwala zmienić listę, dodać WIG, WIG20, mWIG40, sWIG80, S&P 500, Nasdaq 100 lub DAX i przywrócić domyślny zestaw. Wybór oraz motyw (domyślnie ciemny) zapisują się w przeglądarce. Nie zmieniają pozycji w portfelu ani reguł sygnału.
+W oknie **Instrumenty** wybierz jeden z dwóch zestawów.
+
+- **GEM · USD** (domyślny) obejmuje EIMI, IWDA, CNDX, CBU0 i IB01.
+- **BETA ETF · PLN** obejmuje ETFBM40TR, ETFBW20TR, ETFBNDXPL, ETFBSPXPL, ETFBS80TR, ETFBCASH i ETFBTBSP.
+
+Zestaw zastępuje zaznaczenie. Przed naciśnięciem **Zapisz** możesz zmienić skład lub dodać indeksy WIG, WIG20, mWIG40, sWIG80, S&P 500, Nasdaq 100 i DAX. Zamknięcie okna bez zapisu anuluje zmiany.
+
+Przeglądarka zapamiętuje ostatnią zapisaną listę, zakres wykresu, ukryte linie oraz motyw. Po zmianie składu listy wszystkie linie znów są widoczne. Ustawienia widoku nie zmieniają pozycji w portfelu ani reguł sygnału.
 
 Wykres porównuje procentową zmianę cen od pierwszej wspólnej sesji w zakresie. Pokazuje wyniki w walutach lokalnych, bez przeliczenia kursów. Każda linia kończy się na ostatnim dostępnym notowaniu danego instrumentu. Dotknięcie etykiety ukrywa lub przywraca linię. Miniwykresy w notowaniach pokazują ostatnią sesję. Dotknięcie notowania otwiera szczegóły zmiany względem poprzedniego zamknięcia oraz czas polski. Ceny mogą być opóźnione.
 
